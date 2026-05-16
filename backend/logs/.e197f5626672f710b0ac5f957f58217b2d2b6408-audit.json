@@ -1,0 +1,20 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "/home/khadim-husain/ai-note/backend/logs/.e197f5626672f710b0ac5f957f58217b2d2b6408-audit.json",
+    "files": [
+        {
+            "date": 1778857924851,
+            "name": "/home/khadim-husain/ai-note/backend/logs/combined-2026-05-15.log",
+            "hash": "27c7fa01cc8da9eb045376f0712cd57bb3601d9fdd29c8728bf90f2edf0e33b5"
+        },
+        {
+            "date": 1778910233848,
+            "name": "/home/khadim-husain/ai-note/backend/logs/combined-2026-05-16.log",
+            "hash": "7b28e55ca91dfba35822ee06a0939a618520422b389a8cc68fe53cce819a7f4c"
+        }
+    ],
+    "hashType": "sha256"
+}

@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  USER
+  ADMIN
+  SUPERADMIN
+}
+
+enum NoteStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  DELETED
+}
+
+enum NoteVisibility {
+  PRIVATE
+  PUBLIC
+  WORKSPACE
+}
+
+enum AIFeature {
+  SUMMARY
+  ACTION_ITEMS
+  TITLE_SUGGESTION
+  IMPROVE_WRITING
+  INSIGHTS
+  CHAT
+}
+
+enum ActivityAction {
+  NOTE_CREATED
+  NOTE_UPDATED
+  NOTE_DELETED
+  NOTE_ARCHIVED
+  NOTE_RESTORED
+  NOTE_SHARED
+  NOTE_FAVORITED
+  NOTE_PINNED
+  NOTE_DUPLICATED
+  USER_LOGIN
+  USER_LOGOUT
+  USER_REGISTERED
+  AI_GENERATED
+  FILE_UPLOADED
+}
+
+enum NotificationType {
+  NOTE_SHARED
+  NOTE_COMMENTED
+  AI_COMPLETE
+  SYSTEM
+  REMINDER
+}
+
+// ─── User ────────────────────────────────────────────────────────────────────
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  username          String    @unique
+  password          String
+  firstName         String
+  lastName          String
+  avatar            String?
+  avatarPublicId    String?
+  role              Role      @default(USER)
+  isVerified        Boolean   @default(false)
+  isActive          Boolean   @default(true)
+  verifyToken       String?
+  verifyTokenExpiry DateTime?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  // Relations
+  workspace     Workspace?
+  notes         Note[]
+  sessions      Session[]
+  aiUsages      AIUsage[]
+  activityLogs  ActivityLog[]
+  notifications Notification[]
+  sharedNotes   SharedNote[]   @relation("SharedByUser")
+
+  @@index([email])
+  @@index([username])
+  @@index([isActive, isVerified])
+  @@map("users")
+}
+
+// ─── Workspace ────────────────────────────────────────────────────────────────
+
+model Workspace {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  slug        String   @unique
+  logo        String?
+  userId      String   @unique
+  settings    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categories Category[]
+  notes      Note[]
+
+  @@index([slug])
+  @@map("workspaces")
+}
+
+// ─── Category ────────────────────────────────────────────────────────────────
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  color       String    @default("#6366f1")
+  icon        String?
+  workspaceId String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  notes     Note[]
+
+  @@unique([name, workspaceId])
+  @@index([workspaceId])
+  @@map("categories")
+}
+
+// ─── Tag ─────────────────────────────────────────────────────────────────────
+
+model Tag {
+  id        String    @id @default(uuid())
+  name      String
+  color     String    @default("#8b5cf6")
+  userId    String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  notes Note[]
+
+  @@unique([name, userId])
+  @@index([userId])
+  @@map("tags")
+}
+
+// ─── Note ─────────────────────────────────────────────────────────────────────
+
+model Note {
+  id             String         @id @default(uuid())
+  title          String
+  content        String         @db.Text
+  contentText    String?        @db.Text
+  summary        String?        @db.Text
+  coverImage     String?
+  coverPublicId  String?
+  status         NoteStatus     @default(DRAFT)
+  visibility     NoteVisibility @default(PRIVATE)
+  isFavorited    Boolean        @default(false)
+  isPinned       Boolean        @default(false)
+  isArchived     Boolean        @default(false)
+  wordCount      Int            @default(0)
+  readTime       Int            @default(0)
+  userId         String
+  workspaceId    String?
+  categoryId     String?
+  parentNoteId   String?
+  attachments    Json           @default("[]")
+  metadata       Json           @default("{}")
+  lastEditedAt   DateTime       @default(now())
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  // Relations
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace  Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  parentNote Note?       @relation("NoteChildren", fields: [parentNoteId], references: [id])
+  childNotes Note[]      @relation("NoteChildren")
+  tags       Tag[]
+  aiUsages   AIUsage[]
+  sharedNotes SharedNote[]
+  activityLogs ActivityLog[]
+
+  @@index([userId, status])
+  @@index([userId, isArchived])
+  @@index([userId, isFavorited])
+  @@index([userId, isPinned])
+  @@index([workspaceId])
+  @@index([categoryId])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([title])
+  @@map("notes")
+}
+
+// ─── SharedNote ───────────────────────────────────────────────────────────────
+
+model SharedNote {
+  id          String    @id @default(uuid())
+  noteId      String
+  sharedById  String
+  shareToken  String    @unique @default(cuid())
+  isPublic    Boolean   @default(true)
+  canEdit     Boolean   @default(false)
+  expiresAt   DateTime?
+  viewCount   Int       @default(0)
+  password    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  note     Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  sharedBy User @relation("SharedByUser", fields: [sharedById], references: [id], onDelete: Cascade)
+
+  @@index([shareToken])
+  @@index([noteId])
+  @@index([sharedById])
+  @@map("shared_notes")
+}
+
+// ─── AIUsage ──────────────────────────────────────────────────────────────────
+
+model AIUsage {
+  id             String    @id @default(uuid())
+  userId         String
+  noteId         String?
+  feature        AIFeature
+  prompt         String    @db.Text
+  response       String    @db.Text
+  model          String    @default("gemini-1.5-pro")
+  inputTokens    Int       @default(0)
+  outputTokens   Int       @default(0)
+  totalTokens    Int       @default(0)
+  latencyMs      Int       @default(0)
+  isSuccess      Boolean   @default(true)
+  errorMessage   String?
+  metadata       Json      @default("{}")
+  createdAt      DateTime  @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note Note? @relation(fields: [noteId], references: [id], onDelete: SetNull)
+
+  @@index([userId, feature])
+  @@index([userId, createdAt])
+  @@index([noteId])
+  @@map("ai_usages")
+}
+
+// ─── ActivityLog ──────────────────────────────────────────────────────────────
+
+model ActivityLog {
+  id         String         @id @default(uuid())
+  userId     String
+  noteId     String?
+  action     ActivityAction
+  metadata   Json           @default("{}")
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime       @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note Note? @relation(fields: [noteId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, action])
+  @@index([noteId])
+  @@map("activity_logs")
+}
+
+// ─── Notification ─────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  metadata  Json             @default("{}")
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// ─── Session ──────────────────────────────────────────────────────────────────
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  refreshToken String   @unique
+  ipAddress    String?
+  userAgent    String?
+  isValid      Boolean  @default(true)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isValid])
+  @@index([refreshToken])
+  @@map("sessions")
+}
